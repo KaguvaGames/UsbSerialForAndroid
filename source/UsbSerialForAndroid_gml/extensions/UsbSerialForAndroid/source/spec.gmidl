@@ -1,0 +1,317 @@
+[gml_api]
+module UsbSerialForAndroid;
+
+// UsbSerialForAndroid: USB serial devices (Arduino, FTDI, CP210x, CH34x, PL2303, CDC-ACM...) on Android, powered
+// by mik3y's usb-serial-for-android (MIT).
+//
+// The API mirrors GMAsio's serial API (asio_serial_* / asio_*) with the usb_serial_ prefix: same enum values, error
+// codes, event struct, settings struct and port info fields, so one GML wrapper can switch between them by os_type.
+// Android adds a permission step: usb_serial_request_permission before usb_serial_open.
+//
+// Flow: usb_serial_list() -> usb_serial_request_permission(name, callback) -> usb_serial_open(name, settings, callback)
+// -> the callback gets Connected, then Data events (read with usb_serial_read / usb_serial_read_string /
+// usb_serial_read_line), Closed when the device is unplugged, Error when something fails -> usb_serial_close(handle).
+// Port names are Android device paths ("/dev/bus/usb/001/002"; ports after the first of a multi-port device get
+// ":1", ":2"...). They change every time the device is plugged in again.
+// Handles are int32 > 0. Calls that create something return the handle or a negative UsbSerialError; the others
+// return a UsbSerialError (Ok = 0). Callbacks run on the game thread at the start of the next frame.
+// Off Android every call returns undefined and does nothing.
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Enums (values match GMAsio's)
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+enum UsbSerialError : int32
+{
+    Ok = 0,
+    InvalidHandle = -1,
+    InvalidArgument = -2,
+    NotFound = -3,            // no USB serial port with that name (unplugged, or no driver matches the device)
+    AccessDenied = -4,        // the user has not allowed access: call usb_serial_request_permission
+    OpenFailed = -5,
+    NotConnected = -6,        // the port was unplugged or failed (the handle stays valid until usb_serial_close)
+    WrongType = -7,           // (GMAsio only)
+    BufferTooSmall = -8,      // (GMAsio only)
+    Unsupported = -9,         // this device's driver can't do that (flow control mode, a control line...)
+    IoFailed = -10,
+    Busy = -11,               // the port is already open, or a permission request for it is already waiting
+    NoActivity = -100         // Android only: the game activity is not available yet
+}
+
+[global, bind = typed_gml]
+enum UsbSerialEventType : int32
+{
+    Connected = 0,     // the port is open
+    Data = 1,          // bytes are waiting: read them (size = bytes waiting)
+    Accepted = 2,      // (GMAsio only)
+    Closed = 3,        // the device was unplugged or the port stopped. The handle stays valid until usb_serial_close
+    Error = 4,         // something failed: error = UsbSerialError, message = details. A failed open ends here
+    PortAdded = 5,     // usb_serial_watch: a port appeared (name = port)
+    PortRemoved = 6    // usb_serial_watch: a port disappeared (name = port)
+}
+
+[global, bind = typed_gml]
+enum UsbSerialParity : int32
+{
+    None = 0,
+    Odd = 1,
+    Even = 2,
+    Mark = 3,          // Android only
+    Space = 4          // Android only
+}
+
+[global, bind = typed_gml]
+enum UsbSerialStopBits : int32
+{
+    One = 0,
+    OnePointFive = 1,
+    Two = 2
+}
+
+[global, bind = typed_gml]
+enum UsbSerialFlowControl : int32
+{
+    None = 0,
+    Software = 1,        // XON / XOFF in the chip (FTDI, CP210x...)
+    Hardware = 2,        // RTS / CTS
+    DtrDsr = 3,          // Android only
+    SoftwareInline = 4   // Android only: XON / XOFF handled by the driver on the received bytes
+}
+
+[global, bind = typed_gml]
+enum UsbSerialPortType : int32
+{
+    Unknown = 0,
+    Native = 1,
+    Usb = 2,           // every port this extension lists
+    Bluetooth = 3,
+    Virtual = 4
+}
+
+// usb_serial_purge: which queue to empty
+[global, bind = typed_gml]
+enum UsbSerialPurge : int32
+{
+    Input = 1,
+    Output = 2,
+    Both = 3
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Structs (fields match GMAsio's)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The port callback's and the watch callback's only argument
+[global]
+class `[[UsbSerialEvent]]` prototype Object
+{
+    [field, type_hint = `UsbSerialEventType`]
+    property type : gmval { get; set; }
+    // The handle the event is about (0 for watch events and for a failed open)
+    [field] property handle : int32 { get; set; }
+    // (GMAsio only: always 0)
+    [field] property peer : int32 { get; set; }
+    // Data: bytes waiting to be read
+    [field] property size : int32 { get; set; }
+    // Error: a UsbSerialError; Closed: Ok, or the error that closed it
+    [field] property error : int32 { get; set; }
+    // Error / Closed: what happened, in words
+    [field] property message : string { get; set; }
+    // (GMAsio only: always "" and 0)
+    [field] property address : string { get; set; }
+    [field] property port : int32 { get; set; }
+    // The port's name
+    [field] property name : string { get; set; }
+}
+
+// usb_serial_list: one entry per serial port
+[global]
+class `[[UsbSerialPortInfo]]` prototype Object
+{
+    // What usb_serial_open takes: "/dev/bus/usb/001/002", or "/dev/bus/usb/001/002:1" for a second port
+    [field] property name : string { get; set; }
+    // A human-readable name ("Arduino Uno (CdcAcm)", "FT232R USB UART (Ftdi)")
+    [field] property description : string { get; set; }
+    [field, type_hint = `UsbSerialPortType`]
+    property type : gmval { get; set; }
+    // USB vendor id and product id, e.g. 0x2341 / 0x0043 for an Arduino Uno
+    [field] property vid : int32 { get; set; }
+    [field] property pid : int32 { get; set; }
+    // "" until access is allowed (Android hides it)
+    [field] property serial_number : string { get; set; }
+    [field] property manufacturer : string { get; set; }
+    [field] property product : string { get; set; }
+    // The Android device path (the same for every port of one device)
+    [field] property hardware_id : string { get; set; }
+    // Android only: the driver ("CdcAcm", "Ftdi", "Cp21xx", "Ch34x", "Prolific", "GsmModem", "ChromeCcd"), the port's
+    // index on its device, and whether access is allowed
+    [field] property driver : string { get; set; }
+    [field] property port_index : int32 { get; set; }
+    [field] property has_permission : bool { get; set; }
+}
+
+// usb_serial_open / usb_serial_configure: every field is optional
+[global]
+class `[[UsbSerialSettings]]` prototype Object
+{
+    // Bits per second. Default 9600
+    [field, type_hint = `int32?`]
+    property baud_rate : gmval { get; set; }
+    // 5, 6, 7 or 8 (default)
+    [field, type_hint = `int32?`]
+    property data_bits : gmval { get; set; }
+    // Default UsbSerialParity.None
+    [field, type_hint = `UsbSerialParity?`]
+    property parity : gmval { get; set; }
+    // Default UsbSerialStopBits.One
+    [field, type_hint = `UsbSerialStopBits?`]
+    property stop_bits : gmval { get; set; }
+    // Default UsbSerialFlowControl.None
+    [field, type_hint = `UsbSerialFlowControl?`]
+    property flow_control : gmval { get; set; }
+    // Line states set right after opening. Many boards (Arduino) reset when DTR changes. Default: left as opened
+    [field, type_hint = `bool?`]
+    property dtr : gmval { get; set; }
+    [field, type_hint = `bool?`]
+    property rts : gmval { get; set; }
+}
+
+// usb_serial_get_signals: the modem input lines (lines the driver can't read are false)
+[global]
+class `[[UsbSerialSignals]]` prototype Object
+{
+    [field] property cts : bool { get; set; }
+    [field] property dsr : bool { get; set; }
+    [field] property ri : bool { get; set; }
+    [field] property cd : bool { get; set; }
+}
+
+// usb_serial_request_permission's callback argument
+[global]
+class `[[UsbSerialPermissionResult]]` prototype Object
+{
+    [field] property granted : bool { get; set; }
+    // Ok when granted, else a UsbSerialError (AccessDenied when the user said no)
+    [field] property error : int32 { get; set; }
+    [field] property message : string { get; set; }
+    [field] property name : string { get; set; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Library
+// ---------------------------------------------------------------------------------------------------------------------
+
+// "UsbSerialForAndroid 1.0.0 (usb-serial-for-android 3.12.0)"
+[global, bind = typed_gml]
+function usb_serial_get_version() : string;
+
+// Why the last call that failed did (the text stays until another call fails)
+[global, bind = typed_gml]
+function usb_serial_last_error() : string;
+
+// Closes every port and drops every callback. Called at game end by itself.
+[global, finish_fn, bind = typed_gml]
+function usb_serial_shutdown() : unit;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ports: listing, hot-plug, permission
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Every USB serial port plugged in (an empty array when there is none)
+[global, bind = typed_gml, type_hint = `UsbSerialPortInfo[]`]
+function usb_serial_list() : gmval;
+
+// Hot-plug: callback(event) gets PortAdded / PortRemoved (event.name = the port) when a device is plugged in or
+// unplugged. Calling it again replaces the callback.
+[global, bind = typed_gml]
+function usb_serial_watch(callback : func) : int32;
+
+[global, bind = typed_gml]
+function usb_serial_unwatch() : int32;
+
+// Android only: true when the app may open this port's device
+[global, bind = typed_gml]
+function usb_serial_has_permission(port : string) : bool;
+
+// Android only: shows Android's "allow access" dialog for the port's device. callback(result:
+// UsbSerialPermissionResult) is called exactly once: granted = true when allowed (at once if it already was).
+// Returns Ok, or the error the callback also gets.
+[global, bind = typed_gml]
+function usb_serial_request_permission(port : string, callback : func) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ports: open, configure, lines
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Opens a port and returns its handle. The callback gets Connected once it is open, then Data / Closed (unplugged) /
+// Error events. settings: a UsbSerialSettings (or undefined for 9600 8N1, no flow control). When it fails it returns
+// a negative UsbSerialError AND calls the callback once with an Error event (handle 0).
+[global, bind = typed_gml]
+function usb_serial_open(port : string, [type_hint = `UsbSerialSettings?`] settings : gmval, callback : func) : int32;
+
+// Changes the settings of an open port (only the fields that are set)
+[global, bind = typed_gml]
+function usb_serial_configure(handle : int32, [type_hint = `UsbSerialSettings`] settings : gmval) : int32;
+
+[global, bind = typed_gml]
+function usb_serial_set_dtr(handle : int32, state : bool) : int32;
+
+[global, bind = typed_gml]
+function usb_serial_set_rts(handle : int32, state : bool) : int32;
+
+// Holds the line in the break state for about `milliseconds` (returns at once)
+[global, bind = typed_gml]
+function usb_serial_send_break(handle : int32, milliseconds : int32) : int32;
+
+// Input lines (CTS, DSR, RI, CD), or undefined when the driver can't read them
+[global, bind = typed_gml, type_hint = `UsbSerialSignals?`]
+function usb_serial_get_signals(handle : int32) : gmval;
+
+// Drops bytes not yet read (Input), not yet sent (Output) or both
+[global, bind = typed_gml]
+function usb_serial_purge(handle : int32, [type_hint = `UsbSerialPurge`] which : gmval) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Handles: read, write, close (same as GMAsio's asio_*)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// True from usb_serial_open until usb_serial_close (also after the device was unplugged)
+[global, bind = typed_gml]
+function usb_serial_is_valid(handle : int32) : bool;
+
+// Closes the port and frees the handle. No event is sent for a port you close yourself.
+[global, bind = typed_gml]
+function usb_serial_close(handle : int32) : int32;
+
+// Bytes waiting to be read. Each port keeps up to 1 MB; older bytes are dropped past that.
+[global, bind = typed_gml]
+function usb_serial_available(handle : int32) : int32;
+
+// Copies received bytes into a buffer, at most `size` from `offset`. Returns the number of bytes read (0 when
+// nothing is waiting) or a negative UsbSerialError. A Data event comes once per burst: after you read, the next
+// bytes to arrive send a new one.
+[global, bind = typed_gml]
+function usb_serial_read(handle : int32, [type_hint = buffer] buffer, offset : int32, size : int32) : int32;
+
+// Every byte waiting, as a string (UTF-8). "" when nothing is waiting.
+[global, bind = typed_gml]
+function usb_serial_read_string(handle : int32) : string;
+
+// True when a whole line ending with `delimiter` ("\n", "\r\n", ";"...) is waiting
+[global, bind = typed_gml]
+function usb_serial_has_line(handle : int32, delimiter : string) : bool;
+
+// The next line without its delimiter, or "" when no whole line is waiting (check usb_serial_has_line first when
+// empty lines matter)
+[global, bind = typed_gml]
+function usb_serial_read_line(handle : int32, delimiter : string) : string;
+
+// Queues bytes from a buffer for sending and returns at once (a background thread writes them). Returns the bytes
+// queued or a negative UsbSerialError (Busy when 64 KB are already waiting to be sent).
+[global, bind = typed_gml]
+function usb_serial_write(handle : int32, [type_hint = buffer] buffer, offset : int32, size : int32) : int32;
+
+// Same as usb_serial_write with the bytes of a string (UTF-8, no terminating zero)
+[global, bind = typed_gml]
+function usb_serial_write_string(handle : int32, text : string) : int32;

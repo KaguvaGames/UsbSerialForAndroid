@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"UsbSerialForAndroid_API",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"UsbSerialForAndroid_API",
+  "parent":{"name":"UsbSerialForAndroid","path":"folders/UsbSerialForAndroid.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

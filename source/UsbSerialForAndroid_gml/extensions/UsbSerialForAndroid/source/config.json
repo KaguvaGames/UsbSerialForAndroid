@@ -1,0 +1,28 @@
+{
+  "$schema": "./extgen.schema.json",
+  "input": "spec.gmidl",
+  "root": "./",
+  "gamemaker": {
+    "wrappers": {
+      "outputFile": "../../../scripts/UsbSerialForAndroid_API/UsbSerialForAndroid_API.gml"
+    },
+    "runtime": {
+      "outputFile": "../../../scripts/ExtensionCore_api/ExtensionCore_api.gml"
+    },
+    "extension": {
+      "mode": "patch",
+      "outputFile": "../../../extensions/UsbSerialForAndroid/UsbSerialForAndroid.yy"
+    },
+    "injectors": {}
+  },
+  "targets": {
+    "android": {
+      "mode": "java"
+    }
+  },
+  "extras": {
+    "docs": {
+      "outputFile": "../../../../../docs/extgen_docs.js"
+    }
+  }
+}
