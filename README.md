@@ -88,6 +88,11 @@ sends a break and closes. The device must echo: an Arduino with `arduino/echo/ec
 between its TX and RX pins. Results show on screen, in `adb logcat` (lines starting with `USBS`) and in
 `usbs_test_log.txt` in the app's save folder.
 
+## Support
+
+UsbSerialForAndroid is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licence
 
 UsbSerialForAndroid: free to use, also in games you sell. Your game's credits must say "Uses UsbSerialForAndroid by Kaguva Games". See [LICENSE](LICENSE).
