@@ -10,6 +10,19 @@ writes the GML wrappers, the `.yy` functions and the Java glue (`AndroidSource/J
 
 Replaces the old `KaguvaGames/Android-USB-Serial` extension (3.4.6, JSON strings, async social events).
 
+## When to use it
+
+**A good choice for:**
+
+- Arduino boards and USB serial adapters connected to an Android phone or tablet with a cable.
+- Reading and writing in the background, and noticing when the cable is plugged in or pulled out.
+
+**Better with something else:**
+
+- Computers and browsers: GMAsio opens serial ports there, with nearly the same functions.
+- Turning Arduino pins on and reading sensors without your own Arduino program: add GMFirmata on top.
+- Games that need a proven path, or iPhones: it was built but never run with a real USB device, and it is only for Android.
+
 ## API
 
 The API mirrors **GMAsio**'s serial API (`asio_serial_*` / `asio_*`, the desktop serial extension) with the
@@ -68,15 +81,13 @@ flood the game. Each port keeps up to 1 MB of unread bytes; older bytes are drop
 - `source/UsbSerialForAndroid_gml/`: demo project (one room, `obj_usbs_demo`) with the extension and ExtensionCore.
 - `source/UsbSerialForAndroid_gml/extensions/UsbSerialForAndroid/source/`: `spec.gmidl` + `config.json` (extgen input).
 - `arduino/echo/echo.ino`: echo sketch for the demo's hardware test.
-- `tools/build_android.ps1`: builds the demo APK on the laptop with Igor + Gradle.
+- `tools/build_android.ps1`: builds the demo APK with Igor + Gradle.
 
-Regenerate after editing `spec.gmidl` (extgen runs on the Mac mini):
+Regenerate after editing `spec.gmidl` (extgen runs on a Mac):
 
 ```sh
-tar the repo to macmini:~/Github/UsbSerialForAndroid
-cd ~/Github/UsbSerialForAndroid/source/UsbSerialForAndroid_gml/extensions/UsbSerialForAndroid/source
-~/tools/extgen/extgen --config config.json
-tar source/ and docs/ back
+cd source/UsbSerialForAndroid_gml/extensions/UsbSerialForAndroid/source
+extgen --config config.json
 ```
 
 ## Testing
