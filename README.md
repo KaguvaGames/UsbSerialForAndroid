@@ -58,12 +58,9 @@ if (array_length(_ports) > 0) {
         _settings.baud_rate = 115200;
         port = usb_serial_open(_result.name, _settings, function(_ev) {
             switch (_ev.type) {
-                case UsbSerialEventType.Connected: usb_serial_write_string(_ev.handle, "hello
-"); break;
+                case UsbSerialEventType.Connected: usb_serial_write_string(_ev.handle, "hello\n"); break;
                 case UsbSerialEventType.Data:
-                    while (usb_serial_has_line(_ev.handle, "
-")) show_debug_message(usb_serial_read_line(_ev.handle, "
-"));
+                    while (usb_serial_has_line(_ev.handle, "\n")) show_debug_message(usb_serial_read_line(_ev.handle, "\n"));
                     break;
                 case UsbSerialEventType.Closed: usb_serial_close(_ev.handle); break;   // unplugged
             }
