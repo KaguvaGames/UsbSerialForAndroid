@@ -98,9 +98,9 @@ between its TX and RX pins. Results show on screen, in `adb logcat` (lines start
 
 ## Support
 
-UsbSerialForAndroid is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+UsbSerialForAndroid is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
 
 ## Licence
 
-UsbSerialForAndroid: free to use, also in games you sell. Your game's credits must say "Uses UsbSerialForAndroid by Kaguva Games". See [LICENSE](LICENSE).
+UsbSerialForAndroid: free to use, also in games you sell. Your game's credits must say "Uses UsbSerialForAndroid by Kaguva". See [LICENSE](LICENSE).
